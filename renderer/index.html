@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="pi-plugin-chrome" content="v2" />
+    <title>PI Purge Desktop</title>
+    <style>
+      :root { color-scheme: dark; --bg:#17191d; --surface:#22262d; --surface2:#2b3038; --fg:#f4f6f8; --muted:#9ca5b1; --line:#3a414b; --accent:#82b1ff; --danger:#ff8f8f; }
+      :root[data-base="light"] { color-scheme:light; --bg:#f6f7f9; --surface:#fff; --surface2:#f0f2f5; --fg:#1c222b; --muted:#65707d; --line:#d8dde5; --accent:#175cd3; --danger:#b42318; }
+      * { box-sizing:border-box; }
+      body { margin:0; min-height:100vh; padding:var(--pi-plugin-titlebar-height, 0px) 16px 20px; background:var(--bg); color:var(--fg); font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+      h1 { margin:0; font-size:18px; letter-spacing:-.02em; }
+      h2 { margin:18px 0 8px; font-size:13px; }
+      p { margin:4px 0; color:var(--muted); }
+      .header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:14px; }
+      .badge { border:1px solid var(--line); border-radius:999px; padding:4px 8px; color:var(--muted); white-space:nowrap; }
+      .card { border:1px solid var(--line); border-radius:12px; padding:14px; background:var(--surface); margin-bottom:12px; }
+      .row { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:9px 0; }
+      label { color:var(--muted); }
+      select, input, textarea { width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 9px; color:var(--fg); background:var(--surface2); font:inherit; }
+      textarea { min-height:170px; resize:vertical; line-height:1.5; }
+      button { border:1px solid var(--line); border-radius:8px; padding:8px 12px; color:var(--bg); background:var(--accent); cursor:pointer; font:inherit; }
+      button.secondary { color:var(--fg); background:var(--surface2); }
+      button.danger { color:var(--danger); background:transparent; }
+      .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+      .actions button { margin:0; }
+      .status { white-space:pre-wrap; color:var(--muted); font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:12px; }
+      pre { max-height:260px; overflow:auto; margin:8px 0 0; padding:10px; border-radius:8px; background:var(--surface2); white-space:pre-wrap; overflow-wrap:anywhere; }
+      .hint { font-size:12px; }
+      .error { color:var(--danger); }
+      .switch { display:flex; align-items:center; gap:8px; color:var(--fg); }
+      .switch input { width:auto; }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <div><h1>PI-Desktop Purge</h1><p>移植自 pi-purge 的会话级系统提示词改写器</p></div>
+      <span id="badge" class="badge">读取中</span>
+    </div>
+
+    <section class="card">
+      <div class="row"><label class="switch"><input id="enabled" type="checkbox" /> 本会话启用</label><button id="toggle" class="secondary">切换</button></div>
+      <div class="row"><label for="mode">处理模式</label><select id="mode"><option value="strict">strict：只保留人设与工作目录</option><option value="replace">replace：清理宿主身份和文档段</option><option value="append">append：保留宿主提示词并追加人设</option><option value="fallback">fallback：外部人设存在时清理宿主段</option></select></div>
+      <div id="status" class="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>人设来源</h2>
+      <input id="source" placeholder="embedded 或外部文本文件的绝对路径" />
+      <p class="hint">使用 <code>embedded</code> 表示下方文本。也可填文件路径，并把内容粘贴到下方作为当前缓存。</p>
+      <h2>人设文本</h2>
+      <textarea id="body" spellcheck="false"></textarea>
+      <p class="hint">支持 <code>{{cwd}}</code> 插值。</p>
+      <div class="actions"><button id="save">保存并应用</button><button id="reset" class="danger">恢复默认</button></div>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2 style="margin:0">提示词预览</h2><button id="preview" class="secondary">刷新预览</button></div>
+      <pre id="previewText">点击“刷新预览”查看结果</pre>
+    </section>
+
+    <script>
+      const bridge = window.pluginBridge;
+      const $ = (id) => document.getElementById(id);
+      const applyAppearance = (appearance) => {
+        const base = appearance?.base;
+        document.documentElement.dataset.base = base === "light" || base === "dark" ? base : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        if (appearance?.locale) document.documentElement.lang = appearance.locale;
+      };
+      bridge?.on("appearance:changed", applyAppearance);
+      bridge?.invoke("app.getAppearance").then(applyAppearance).catch(() => applyAppearance(null));
+
+      let state;
+      function formState() { return { enabled: $("enabled").checked, mode: $("mode").value, source: $("source").value.trim() || "embedded", body: $("body").value }; }
+      function render(value) {
+        state = value;
+        $("enabled").checked = !!value.enabled;
+        $("mode").value = value.mode || "strict";
+        $("source").value = value.source || "embedded";
+        $("body").value = value.body || "";
+        $("badge").textContent = value.enabled ? "已启用" : "已关闭";
+        $("status").textContent = `状态：${value.enabled ? "开启" : "关闭"}\n模式：${value.mode}\n人设字符：${(value.body || "").length}\n上轮切除：身份 ${value.lastCut?.identity ? "已切除" : "未匹配"} / 文档 ${value.lastCut?.docs ? "已切除" : "未匹配"}`;
+      }
+      async function call(channel, payload) { if (!bridge?.invoke) throw new Error("pluginBridge 不可用"); return bridge.invoke(channel, payload); }
+      async function load() { render(await call("purge.getState")); }
+      $("toggle").onclick = async () => { render(await call("purge.saveState", { ...formState(), enabled: !$("enabled").checked })); };
+      $("save").onclick = async () => { render(await call("purge.saveState", formState())); };
+      $("reset").onclick = async () => { render(await call("purge.reset")); };
+      $("preview").onclick = async () => { const result = await call("purge.preview", { state: formState() }); $("previewText").textContent = result.text; };
+      load().catch((error) => { $("status").textContent = error.message; $("status").classList.add("error"); });
+    </script>
+  </body>
+</html>
