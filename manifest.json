@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "id": "com.pi-desktop.purge",
+  "name": "PI-Desktop Purge",
+  "version": "0.2.0",
+  "description": "移植 pi-purge 的 PI-Desktop 插件：按会话开关并改写 Agent 系统提示词。",
+  "main": "main.js",
+  "ui": {
+    "panel": "renderer/index.html",
+    "title": "PI-Desktop Purge",
+    "width": 520,
+    "height": 760
+  },
+  "contributes": {
+    "commands": [
+      {
+        "id": "com.pi-desktop.purge.open",
+        "title": "PI Purge: Open Panel",
+        "keywords": ["purge", "persona", "prompt", "人设", "提示词"]
+      },
+      {
+        "id": "com.pi-desktop.purge.purge",
+        "title": "PI Purge: Toggle for Current Session",
+        "keywords": ["purge", "toggle", "strict", "replace", "append"]
+      }
+    ],
+    "agentTools": [
+      {
+        "name": "pi_purge",
+        "description": "切换、查看或预览当前会话的 PI Purge 系统提示词改写。",
+        "risk": "low",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": ["status", "on", "off", "toggle", "mode", "preview", "reset", "load"]
+            },
+            "mode": {
+              "type": "string",
+              "enum": ["strict", "replace", "append", "fallback"]
+            },
+            "persona": { "type": "string" },
+            "source": { "type": "string" },
+            "hostPrompt": { "type": "string" },
+            "path": { "type": "string", "description": "Đường dẫn đến file persona để load vào trạng thái" }
+          },
+          "required": ["action"]
+        }
+      }
+    ],
+    "agentExtensions": [
+      "agent/pi-purge-agent.js"
+    ],
+    "skills": [
+      "skills/pi-desktop-purge.md"
+    ]
+  },
+  "permissions": [
+    "ui.panel",
+    "agent.tool.register",
+    "agent.prompt.inject",
+    "agent.extension"
+  ],
+  "engines": {
+    "piDesktop": ">=0.21.0"
+  },
+  "activationEvents": [
+    "onCommand:com.pi-desktop.purge.open",
+    "onCommand:com.pi-desktop.purge.purge",
+    "onStartup"
+  ]
+}
